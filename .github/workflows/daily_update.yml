@@ -1,0 +1,28 @@
+name: Daily Market Data Update
+
+on:
+  schedule:
+    - cron: "30 8 * * 1-5"   # UTC 08:30 = 台灣時間 16:30
+    - cron: "0 10 * * 1-5"   # UTC 10:00 = 台灣時間 18:00
+  workflow_dispatch:          # 允許在 GitHub 網頁上手動點擊立刻更新
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python update_data.py
+      - name: Commit & Push DB
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add data/war_room.db
+          git diff --staged --quiet || git commit -m "chore: update market data"
+          git push
