@@ -10,7 +10,59 @@ import plotly.express as px
 from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="台股大盤戰情儀表板", page_icon="📊", layout="wide")
-
+st.markdown("""
+<style>
+    /* 縮小頁面頂部與左右留白，更像看盤戰情室 */
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+        max-width: 96%;
+    }
+    /* 將 Metric 指標改造成深藍微發光卡片 */
+    div[data-testid="stMetric"] {
+        background-color: #111827;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 16px 20px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    div[data-testid="stMetricLabel"] {
+        color: #94a3b8;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+    div[data-testid="stMetricValue"] {
+        color: #f8fafc;
+        font-size: 1.8rem;
+        font-weight: 700;
+    }
+    /* 戰情室分頁列 (Tabs) 樣式優化 */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+        background-color: #111827;
+        padding: 6px;
+        border-radius: 10px;
+        border: 1px solid #1e293b;
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 8px;
+        padding: 8px 16px;
+        color: #94a3b8;
+        font-weight: 600;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #1e293b !important;
+        color: #38bdf8 !important;
+    }
+    /* 讓 Plotly 圖表容器也有卡片邊框 */
+    .stPlotlyChart {
+        background-color: #111827;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 8px;
+    }
+</style>
+""", unsafe_allow_html=True)
 DB_PATH = "data/war_room.db"
 UP_COLOR = "#ef4444"    # 台灣紅漲
 DOWN_COLOR = "#22c55e"  # 台灣綠跌
@@ -113,6 +165,8 @@ def plot_kline(df: pd.DataFrame, title: str, days: int = 120, height: int = 440)
         fig.update_layout(
             title=dict(text=f"{title} (暫無報價資料)", x=0.01, font=dict(size=15)),
             template="plotly_dark", height=height,
+            paper_bgcolor="#111827",
+            plot_bgcolor="#0f172a",
             annotations=[dict(text="Yahoo Finance 暫無法取得此指數歷史資料", showarrow=False, font=dict(size=14, color="#94a3b8"))]
         )
         return fig
