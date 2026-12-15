@@ -158,6 +158,21 @@ def load_index_data(symbol: str, period: str = "2y") -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=1800)
+def load_fx_data(symbol: str = "TWD=X", period: str = "2y") -> pd.DataFrame:
+    """載入新台幣兌美元匯率（USD/TWD）歷史日線，並計算 20MA 與 60MA。"""
+    df = yf.Ticker(symbol).history(period=period)
+    if df.empty:
+        return df
+    df = df[["Open", "High", "Low", "Close"]].dropna().copy()
+    if df.index.tz is not None:
+        df.index = df.index.tz_localize(None)
+    df["MA20"] = df["Close"].rolling(20).mean()
+    df["MA60"] = df["Close"].rolling(60).mean()
+    df["DateStr"] = df.index.strftime("%Y-%m-%d")
+    return df
+
+
 def evaluate_trend(df: pd.DataFrame) -> dict:
     """根據 20/50/150/200MA 站穩與走揚條件，評估指數多空位階分數。"""
     if df.empty or len(df) < 205:
@@ -807,8 +822,126 @@ else:
         },
     )
 
-# ================= 區塊 4：上市細分類股強弱與資金流向 =================
-st.markdown('<div class="section-header">🔥 4. 上市類股強弱與資金流向</div>', unsafe_allow_html=True)
+# ================= 區塊 4：新台幣兌美元匯率（USD/TWD）近一年走勢 =================
+st.markdown('<div class="section-header">💱 4. 新台幣兌美元匯率（USD/TWD）近一年走勢</div>', unsafe_allow_html=True)
+
+fx_df = load_fx_data("TWD=X", period="2y")
+if fx_df.empty:
+    st.info("暫無法取得新台幣兌美元匯率歷史資料。")
+else:
+    fx_1y = fx_df.tail(252).copy()
+    fx_last = fx_1y.iloc[-1]
+    fx_prev = fx_1y.iloc[-2] if len(fx_1y) >= 2 else fx_last
+    fx_diff = float(fx_last["Close"] - fx_prev["Close"])
+    fx_pct = (fx_diff / float(fx_prev["Close"]) * 100) if float(fx_prev["Close"]) > 0 else 0.0
+    fx_high_1y = float(fx_1y["Close"].max())
+    fx_low_1y = float(fx_1y["Close"].min())
+    fx_high_date = str(fx_1y.loc[fx_1y["Close"].idxmax(), "DateStr"])
+    fx_low_date = str(fx_1y.loc[fx_1y["Close"].idxmin(), "DateStr"])
+
+    above_20 = bool(pd.notna(fx_last["MA20"]) and fx_last["Close"] > fx_last["MA20"])
+    above_60 = bool(pd.notna(fx_last["MA60"]) and fx_last["Close"] > fx_last["MA60"])
+    if above_20 and above_60:
+        fx_trend = "🔴 台幣偏貶（站上20/60MA）"
+        fx_hint = "外資偏匯出壓力"
+    elif (not above_20) and (not above_60):
+        fx_trend = "🟢 台幣偏升（跌破20/60MA）"
+        fx_hint = "有利資金匯入動能"
+    else:
+        fx_trend = "🟡 區間震盪整理"
+        fx_hint = "短中線均線分歧"
+
+    fx_m1, fx_m2, fx_m3, fx_m4 = st.columns(4)
+    fx_m1.metric(
+        f"USD/TWD ({fx_last['DateStr']})",
+        f"{float(fx_last['Close']):.3f}",
+        f"{fx_diff:+.3f} ({fx_pct:+.2f}%)",
+        delta_color="off",
+    )
+    fx_m2.metric("近 1 年高點（台幣最弱）", f"{fx_high_1y:.3f}", f"日期 {fx_high_date}", delta_color="off")
+    fx_m3.metric("近 1 年低點（台幣最強）", f"{fx_low_1y:.3f}", f"日期 {fx_low_date}", delta_color="off")
+    fx_m4.metric("匯率趨勢判讀", fx_trend, fx_hint, delta_color="off")
+
+    fig_fx = go.Figure()
+    fig_fx.add_trace(
+        go.Scatter(
+            x=fx_1y["DateStr"],
+            y=fx_1y["Close"],
+            name="USD/TWD",
+            mode="lines",
+            line=dict(color="#38bdf8", width=2.2),
+            fill="tozeroy",
+            fillcolor="rgba(56, 189, 248, 0.10)",
+            hovertemplate="USD/TWD: %{y:.3f}<extra></extra>",
+        )
+    )
+    fig_fx.add_trace(
+        go.Scatter(
+            x=fx_1y["DateStr"],
+            y=fx_1y["MA20"],
+            name="20MA",
+            mode="lines",
+            line=dict(color="#facc15", width=1.4, dash="dot"),
+            hovertemplate="20MA: %{y:.3f}<extra></extra>",
+        )
+    )
+    fig_fx.add_trace(
+        go.Scatter(
+            x=fx_1y["DateStr"],
+            y=fx_1y["MA60"],
+            name="60MA",
+            mode="lines",
+            line=dict(color="#f97316", width=1.4, dash="dash"),
+            hovertemplate="60MA: %{y:.3f}<extra></extra>",
+        )
+    )
+    fig_fx.add_hline(
+        y=fx_high_1y,
+        line_dash="dot",
+        line_color="rgba(239, 68, 68, 0.55)",
+        annotation_text=f"年高 {fx_high_1y:.3f}",
+        annotation_position="top left",
+        annotation_font=dict(size=11, color="#fca5a5"),
+    )
+    fig_fx.add_hline(
+        y=fx_low_1y,
+        line_dash="dot",
+        line_color="rgba(34, 197, 94, 0.55)",
+        annotation_text=f"年低 {fx_low_1y:.3f}",
+        annotation_position="bottom left",
+        annotation_font=dict(size=11, color="#86efac"),
+    )
+    y_pad_fx = max((fx_high_1y - fx_low_1y) * 0.12, 0.15)
+    fig_fx.update_layout(
+        title=dict(
+            text=f"新台幣兌美元（USD/TWD）近 1 年走勢｜↑上升＝台幣貶值、↓下降＝台幣升值",
+            x=0.01,
+            font=dict(size=14),
+        ),
+        template="plotly_dark",
+        paper_bgcolor=CARD_BG,
+        plot_bgcolor=PLOT_BG,
+        height=340,
+        margin=dict(l=10, r=55, t=48, b=10),
+        hovermode="x unified",
+        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
+    )
+    fig_fx.update_xaxes(type="category", nticks=10, showgrid=False, range=[-1, len(fx_1y) + 4])
+    fig_fx.update_yaxes(
+        range=[fx_low_1y - y_pad_fx, fx_high_1y + y_pad_fx],
+        side="right",
+        showgrid=True,
+        gridcolor="rgba(255,255,255,0.06)",
+    )
+    st.plotly_chart(
+        fig_fx,
+        width="stretch",
+        config={"displayModeBar": "hover"},
+        alt="新台幣兌美元近一年匯率走勢圖與20MA、60MA均線",
+    )
+
+# ================= 區塊 5：上市細分類股強弱與資金流向 =================
+st.markdown('<div class="section-header">🔥 5. 上市類股強弱與資金流向</div>', unsafe_allow_html=True)
 
 if df_s_raw.empty:
     st.info("尚未累積類股資料。請執行一次 `python update_data.py` 即可抓取當日類股流向。")
@@ -817,58 +950,50 @@ else:
     latest_s_date = df_s["date"].max()
     day_s = df_s[df_s["date"] == latest_s_date].sort_values("weight_pct", ascending=False).copy()
 
-    sec_ctrl1, sec_ctrl2 = st.columns([2, 3], vertical_alignment="center")
+    sec_ctrl1, sec_ctrl2 = st.columns([1.4, 2.6], vertical_alignment="center")
     with sec_ctrl1:
         sec_chart_mode = st.segmented_control(
             "類股圖表模式",
-            options=["排行長條圖（最清晰）", "資金四象限圖"],
-            default="排行長條圖（最清晰）",
+            options=["排行長條圖", "四象限圖"],
+            default="排行長條圖",
             required=True,
             key="sec_chart_mode",
             label_visibility="collapsed",
         )
     with sec_ctrl2:
-        if sec_chart_mode == "排行長條圖（最清晰）":
+        if sec_chart_mode == "排行長條圖":
             sec_sort_mode = st.segmented_control(
                 "排行依據",
-                options=["成交比重 Top 15", "漲幅最強 Top 15", "跌幅最重 Top 15", "資金流入 Top 15"],
-                default="成交比重 Top 15",
+                options=["比重 Top15", "漲幅 Top15", "跌幅 Top15", "流入 Top15"],
+                default="比重 Top15",
                 required=True,
                 key="sec_sort_mode",
                 label_visibility="collapsed",
             )
         else:
-            st.caption(f"日期：{latest_s_date}｜已排除重複母類，僅自動標示不重疊焦點類股，滑鼠移入可查看全部 32 類股")
+            st.caption(f"日期：{latest_s_date}｜已排除重複母類，自動避讓標示焦點類股，滑鼠移入看全部 32 類股")
 
-    s_col1, s_col2 = st.columns([1.25, 1])
+    s_col1, s_col2 = st.columns([1.3, 1])
     with s_col1:
-        if sec_chart_mode == "排行長條圖（最清晰）":
-            if sec_sort_mode == "成交比重 Top 15":
+        if sec_chart_mode == "排行長條圖":
+            if sec_sort_mode == "比重 Top15":
                 plot_df = day_s.nlargest(15, "weight_pct").sort_values("weight_pct", ascending=True)
-            elif sec_sort_mode == "漲幅最強 Top 15":
+            elif sec_sort_mode == "漲幅 Top15":
                 plot_df = day_s.nlargest(15, "change_pct").sort_values("change_pct", ascending=True)
-            elif sec_sort_mode == "跌幅最重 Top 15":
+            elif sec_sort_mode == "跌幅 Top15":
                 plot_df = day_s.nsmallest(15, "change_pct").sort_values("change_pct", ascending=False)
             else:
                 plot_df = day_s.nlargest(15, "weight_diff").sort_values("weight_diff", ascending=True)
 
             bar_colors = [UP_COLOR if v >= 0 else DOWN_COLOR for v in plot_df["change_pct"]]
-            bar_labels = [
-                f" {chg:+.2f}% ｜ 比重 {w:.1f}% ({'▲' if wd > 0 else '▼' if wd < 0 else '─'}{abs(wd):.2f}%)"
-                for chg, w, wd in zip(plot_df["change_pct"], plot_df["weight_pct"], plot_df["weight_diff"])
-            ]
-
             max_abs = max(float(plot_df["change_pct"].abs().max()), 1.0)
+
             fig_sec = go.Figure(
                 go.Bar(
                     x=plot_df["change_pct"],
                     y=plot_df["sector"],
                     orientation="h",
                     marker_color=bar_colors,
-                    text=bar_labels,
-                    textposition="outside",
-                    cliponaxis=False,
-                    textfont=dict(size=11, color="#e2e8f0"),
                     customdata=plot_df[["weight_pct", "weight_diff", "amount_bn"]].values,
                     hovertemplate=(
                         "<b>%{y}</b><br>"
@@ -879,22 +1004,56 @@ else:
                 )
             )
             fig_sec.add_vline(x=0, line_color="#64748b", line_width=1)
+
+            # 將數值標籤統一垂直對齊在繪圖區右側空白欄，徹底杜絕負向長條文字撞到左側 Y 軸類股名稱
+            for _, row in plot_df.iterrows():
+                chg = float(row["change_pct"])
+                w = float(row["weight_pct"])
+                wd = float(row["weight_diff"])
+                arrow = "▲" if wd > 0 else "▼" if wd < 0 else "─"
+                chg_color = "#fca5a5" if chg > 0 else "#86efac" if chg < 0 else "#cbd5e1"
+                fig_sec.add_annotation(
+                    xref="paper",
+                    yref="y",
+                    x=1.02,
+                    y=row["sector"],
+                    xanchor="left",
+                    yanchor="middle",
+                    showarrow=False,
+                    text=(
+                        f"<b style='color:{chg_color}'>{chg:+.2f}%</b>"
+                        f" <span style='color:#94a3b8'>｜</span> "
+                        f"<span style='color:#e2e8f0'>{w:.1f}% ({arrow}{abs(wd):.2f}%)</span>"
+                    ),
+                    font=dict(size=11),
+                )
+
             fig_sec.update_layout(
-                title=f"上市細分類股漲跌幅與資金比重（{latest_s_date}｜{sec_sort_mode}）",
+                title=dict(
+                    text=f"細分類股強弱（{latest_s_date}｜{sec_sort_mode}）",
+                    x=0.01,
+                    y=0.97,
+                    font=dict(size=14),
+                ),
                 template="plotly_dark",
                 paper_bgcolor=CARD_BG,
                 plot_bgcolor=PLOT_BG,
                 height=520,
-                margin=dict(l=10, r=140, t=46, b=15),
+                margin=dict(l=10, r=195, t=50, b=15),
                 xaxis=dict(
                     title="當日漲跌幅 (%)",
-                    range=[-max_abs * 1.45, max_abs * 1.75],
+                    range=[-max_abs * 1.15, max_abs * 1.15],
                     showgrid=True,
                     gridcolor="rgba(255,255,255,0.06)",
                 ),
-                yaxis=dict(showgrid=False, tickfont=dict(size=12)),
+                yaxis=dict(showgrid=False, automargin=True, tickfont=dict(size=12)),
             )
-            st.plotly_chart(fig_sec, width="stretch", alt="上市細分類股漲跌幅與資金比重水平長條圖")
+            st.plotly_chart(
+                fig_sec,
+                width="stretch",
+                config={"displayModeBar": "hover"},
+                alt="上市細分類股漲跌幅與資金比重水平長條圖",
+            )
         else:
             day_s["label"] = select_non_overlapping_labels(day_s, max_labels=7)
             x_pad = max(float(day_s["weight_diff"].abs().max()) * 0.25, 0.3)
@@ -922,7 +1081,7 @@ else:
                     "weight_pct": "成交比重 (%)",
                     "amount_bn": "成交值 (億)",
                 },
-                title=f"類股資金流向四象限 ({latest_s_date})｜僅標示不重疊焦點類股",
+                title=f"類股資金流向四象限 ({latest_s_date})",
                 template="plotly_dark",
                 height=520,
             )
@@ -937,11 +1096,16 @@ else:
             fig_bubble.update_layout(
                 paper_bgcolor=CARD_BG,
                 plot_bgcolor=PLOT_BG,
-                margin=dict(l=10, r=10, t=46, b=10),
+                margin=dict(l=10, r=10, t=48, b=10),
                 xaxis=dict(range=[x_min, x_max]),
                 yaxis=dict(range=[y_min, y_max]),
             )
-            st.plotly_chart(fig_bubble, width="stretch", alt="類股資金流向四象限氣泡圖")
+            st.plotly_chart(
+                fig_bubble,
+                width="stretch",
+                config={"displayModeBar": "hover"},
+                alt="類股資金流向四象限氣泡圖",
+            )
 
     with s_col2:
         max_w = max(float(day_s["weight_pct"].max()), 1.0)
@@ -965,8 +1129,8 @@ else:
             },
         )
 
-# ================= 區塊 5：美日韓六大國際股市 =================
-st.markdown('<div class="section-header">🌍 5. 美、日、韓六大國際股市日線與位階（含成交量 50MA）</div>', unsafe_allow_html=True)
+# ================= 區塊 6：美日韓六大國際股市 =================
+st.markdown('<div class="section-header">🌍 6. 美、日、韓六大國際股市日線與位階（含成交量 50MA）</div>', unsafe_allow_html=True)
 
 intl_list = [(k, v) for k, v in GLOBAL_INDICES.items() if v not in ("^TWII", "^TWOII")]
 for i in range(0, len(intl_list), 2):
