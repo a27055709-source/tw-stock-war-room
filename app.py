@@ -784,8 +784,8 @@ else:
         fig_oi.update_xaxes(type="category", nticks=8, showgrid=False)
         st.plotly_chart(fig_oi, width="stretch", alt="外資台指期未平倉淨口數柱狀圖")
 
-    # 每日籌碼精確數字明細表（由新到舊）
-    st.markdown("**📋 每日上市櫃合併籌碼數字明細**")
+    # 每日籌碼精確數字明細表（由新到舊，正值紅＝買入/增加、負值綠＝賣出/減少）
+    st.markdown("**📋 每日上市櫃合併籌碼數字明細**（:red[紅＝買入／增加] ｜ :green[綠＝賣出／減少]）")
     chips_table = (
         df_c_view[
             [
@@ -803,8 +803,29 @@ else:
         .sort_values("date", ascending=False)
         .reset_index(drop=True)
     )
+
+    def _color_buy_sell(val):
+        if pd.isna(val):
+            return ""
+        if val > 0:
+            return "color: #f87171; font-weight: 600;"
+        if val < 0:
+            return "color: #4ade80; font-weight: 600;"
+        return "color: #94a3b8;"
+
+    signed_chip_cols = [
+        "total_inst",
+        "total_foreign",
+        "total_trust",
+        "total_dealer",
+        "total_margin_diff",
+        "foreign_futures_oi",
+        "futures_oi_diff",
+    ]
+    styled_chips = chips_table.style.map(_color_buy_sell, subset=signed_chip_cols)
+
     st.dataframe(
-        chips_table,
+        styled_chips,
         width="stretch",
         hide_index=True,
         height=310,
