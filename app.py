@@ -322,7 +322,7 @@ def plot_kline(df: pd.DataFrame, title: str, days: int = 120, height: int = 440)
         paper_bgcolor=CARD_BG,
         plot_bgcolor=PLOT_BG,
         height=height,
-        margin=dict(l=10, r=52, t=58, b=10),
+        margin=dict(l=10, r=68, t=58, b=10),
         xaxis_rangeslider_visible=False,
         legend=dict(
             orientation="h",
@@ -337,7 +337,11 @@ def plot_kline(df: pd.DataFrame, title: str, days: int = 120, height: int = 440)
     # 右側保留 4 根 K 棒緩衝空間，避免最新 K 棒貼邊被遮擋
     fig.update_xaxes(type="category", nticks=8, showgrid=False, range=[-1, len(sub) + 4])
     fig.update_yaxes(showgrid=True, gridcolor="rgba(255,255,255,0.06)", side="right")
-    fig.update_yaxes(title_text="", row=1, col=1)
+    price_y_kwargs: dict = dict(title_text="", automargin=True)
+    if float(sub["High"].max()) >= 1000:
+        # 大盤指數完整呈現五位數／千分位（如 37,000），避免縮寫成 37k
+        price_y_kwargs.update(tickformat=",.0f", exponentformat="none")
+    fig.update_yaxes(row=1, col=1, **price_y_kwargs)
     fig.update_yaxes(title_text="", row=2, col=1)
     return fig
 
@@ -976,7 +980,7 @@ else:
         paper_bgcolor=CARD_BG,
         plot_bgcolor=PLOT_BG,
         height=390,
-        margin=dict(l=55, r=65, t=50, b=10),
+        margin=dict(l=55, r=78, t=50, b=10),
         hovermode="x unified",
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
     )
@@ -994,6 +998,9 @@ else:
         title_text="加權指數 (^TWII)",
         title_font=dict(color="#facc15", size=12),
         tickfont=dict(color="#facc15"),
+        tickformat=",.0f",
+        exponentformat="none",
+        automargin=True,
         showgrid=False,
         secondary_y=True,
     )
