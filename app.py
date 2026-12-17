@@ -871,8 +871,8 @@ else:
         },
     )
 
-# ================= 區塊 4：新台幣兌美元匯率（USD/TWD）近一年走勢 =================
-st.markdown('<div class="section-header">💱 4. 新台幣兌美元匯率（USD/TWD）近一年走勢</div>', unsafe_allow_html=True)
+# ================= 區塊 4：新台幣兌美元匯率 vs 大盤加權指數（近一年相關度） =================
+st.markdown('<div class="section-header">💱 4. 新台幣兌美元匯率（USD/TWD）vs 加權指數近一年走勢</div>', unsafe_allow_html=True)
 
 fx_df = load_fx_data("TWD=X", period="2y")
 if fx_df.empty:
@@ -900,6 +900,18 @@ else:
         fx_trend = "🟡 區間震盪"
         fx_hint = "20/60MA 分歧整理"
 
+    # 以近一年台股開盤日為主對齊加權指數與 USD/TWD 匯率，方便直接比對相關度
+    if not twii_df.empty:
+        twii_1y = twii_df[["DateStr", "Close"]].tail(245).rename(columns={"Close": "TWII_Close"}).copy()
+        fx_all_close = fx_df[["DateStr", "Close"]].rename(columns={"Close": "FX_Close"})
+        merged_fx = twii_1y.merge(fx_all_close, on="DateStr", how="left")
+        merged_fx["FX_Close"] = merged_fx["FX_Close"].ffill().bfill()
+        corr_val = float(merged_fx["FX_Close"].corr(merged_fx["TWII_Close"])) if len(merged_fx) >= 10 else None
+    else:
+        merged_fx = fx_1y[["DateStr", "Close"]].rename(columns={"Close": "FX_Close"}).copy()
+        merged_fx["TWII_Close"] = pd.NA
+        corr_val = None
+
     fx_m1, fx_m2, fx_m3, fx_m4 = st.columns(4)
     fx_m1.metric(
         f"USD/TWD ({fx_last['DateStr']})",
@@ -907,86 +919,89 @@ else:
         f"{fx_diff:+.3f} ({fx_pct:+.2f}%)",
         delta_color="off",
     )
-    fx_m2.metric("近 1 年高點（台幣最弱）", f"{fx_high_1y:.3f}", f"日期 {fx_high_date}", delta_color="off")
-    fx_m3.metric("近 1 年低點（台幣最強）", f"{fx_low_1y:.3f}", f"日期 {fx_low_date}", delta_color="off")
-    fx_m4.metric("匯率趨勢判讀", fx_trend, fx_hint, delta_color="off")
+    fx_m2.metric("近 1 年高點（台幣最弱）", f"{fx_high_1y:.3f}", f"日期 {fx_high_date}", delta_color="off", delta_arrow="off")
+    fx_m3.metric("近 1 年低點（台幣最強）", f"{fx_low_1y:.3f}", f"日期 {fx_low_date}", delta_color="off", delta_arrow="off")
+    fx_m4.metric("匯率趨勢判讀", fx_trend, fx_hint, delta_color="off", delta_arrow="off")
 
-    fig_fx = go.Figure()
+    fx_invert = st.toggle(
+        "反轉匯率 Y 軸（讓台幣升值方向往上，方便直接比對與大盤同向走勢／背離）",
+        value=False,
+        key="fx_invert_axis",
+    )
+
+    fig_fx = make_subplots(specs=[[{"secondary_y": True}]])
     fig_fx.add_trace(
         go.Scatter(
-            x=fx_1y["DateStr"],
-            y=fx_1y["Close"],
-            name="USD/TWD",
+            x=merged_fx["DateStr"],
+            y=merged_fx["FX_Close"],
+            name="USD/TWD 匯率（左軸）",
             mode="lines",
             line=dict(color="#38bdf8", width=2.2),
-            fill="tozeroy",
-            fillcolor="rgba(56, 189, 248, 0.10)",
             hovertemplate="USD/TWD: %{y:.3f}<extra></extra>",
+        ),
+        secondary_y=False,
+    )
+    if merged_fx["TWII_Close"].notna().any():
+        fig_fx.add_trace(
+            go.Scatter(
+                x=merged_fx["DateStr"],
+                y=merged_fx["TWII_Close"],
+                name="加權指數 ^TWII（右軸）",
+                mode="lines",
+                line=dict(color="#facc15", width=2.2),
+                hovertemplate="加權指數: %{y:,.2f}<extra></extra>",
+            ),
+            secondary_y=True,
         )
+
+    fx_min_plot = float(merged_fx["FX_Close"].min())
+    fx_max_plot = float(merged_fx["FX_Close"].max())
+    y_pad_fx = max((fx_max_plot - fx_min_plot) * 0.12, 0.15)
+    fx_axis_range = (
+        [fx_max_plot + y_pad_fx, fx_min_plot - y_pad_fx]
+        if fx_invert
+        else [fx_min_plot - y_pad_fx, fx_max_plot + y_pad_fx]
     )
-    fig_fx.add_trace(
-        go.Scatter(
-            x=fx_1y["DateStr"],
-            y=fx_1y["MA20"],
-            name="20MA",
-            mode="lines",
-            line=dict(color="#facc15", width=1.4, dash="dot"),
-            hovertemplate="20MA: %{y:.3f}<extra></extra>",
-        )
-    )
-    fig_fx.add_trace(
-        go.Scatter(
-            x=fx_1y["DateStr"],
-            y=fx_1y["MA60"],
-            name="60MA",
-            mode="lines",
-            line=dict(color="#f97316", width=1.4, dash="dash"),
-            hovertemplate="60MA: %{y:.3f}<extra></extra>",
-        )
-    )
-    fig_fx.add_hline(
-        y=fx_high_1y,
-        line_dash="dot",
-        line_color="rgba(239, 68, 68, 0.55)",
-        annotation_text=f"年高 {fx_high_1y:.3f}",
-        annotation_position="top left",
-        annotation_font=dict(size=11, color="#fca5a5"),
-    )
-    fig_fx.add_hline(
-        y=fx_low_1y,
-        line_dash="dot",
-        line_color="rgba(34, 197, 94, 0.55)",
-        annotation_text=f"年低 {fx_low_1y:.3f}",
-        annotation_position="bottom left",
-        annotation_font=dict(size=11, color="#86efac"),
-    )
-    y_pad_fx = max((fx_high_1y - fx_low_1y) * 0.12, 0.15)
+
+    corr_txt = f"｜近1年相關係數 r = {corr_val:+.2f}" if (corr_val is not None and pd.notna(corr_val)) else ""
+    dir_txt = "（左軸已反轉：↑台幣升值）" if fx_invert else "（左軸：↑台幣貶值、↓台幣升值）"
+
     fig_fx.update_layout(
         title=dict(
-            text=f"新台幣兌美元（USD/TWD）近 1 年走勢｜↑上升＝台幣貶值、↓下降＝台幣升值",
+            text=f"USD/TWD 匯率 vs 台灣加權指數近 1 年對照{corr_txt}{dir_txt}",
             x=0.01,
             font=dict(size=14),
         ),
         template="plotly_dark",
         paper_bgcolor=CARD_BG,
         plot_bgcolor=PLOT_BG,
-        height=340,
-        margin=dict(l=10, r=55, t=48, b=10),
+        height=390,
+        margin=dict(l=55, r=65, t=50, b=10),
         hovermode="x unified",
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
     )
-    fig_fx.update_xaxes(type="category", nticks=10, showgrid=False, range=[-1, len(fx_1y) + 4])
+    fig_fx.update_xaxes(type="category", nticks=10, showgrid=False, range=[-1, len(merged_fx) + 4])
     fig_fx.update_yaxes(
-        range=[fx_low_1y - y_pad_fx, fx_high_1y + y_pad_fx],
-        side="right",
+        title_text="USD/TWD",
+        title_font=dict(color="#38bdf8", size=12),
+        tickfont=dict(color="#38bdf8"),
+        range=fx_axis_range,
         showgrid=True,
         gridcolor="rgba(255,255,255,0.06)",
+        secondary_y=False,
+    )
+    fig_fx.update_yaxes(
+        title_text="加權指數 (^TWII)",
+        title_font=dict(color="#facc15", size=12),
+        tickfont=dict(color="#facc15"),
+        showgrid=False,
+        secondary_y=True,
     )
     st.plotly_chart(
         fig_fx,
         width="stretch",
         config={"displayModeBar": "hover"},
-        alt="新台幣兌美元近一年匯率走勢圖與20MA、60MA均線",
+        alt="新台幣兌美元匯率與台灣加權指數近一年雙軸對照走勢圖",
     )
 
 # ================= 區塊 5：上市細分類股強弱與資金流向 =================
