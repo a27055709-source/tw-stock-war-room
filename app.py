@@ -636,49 +636,77 @@ else:
     last_5 = df_c.tail(5)
     last_20 = df_c.tail(20)
 
-    # 頂部 5 張最新一日合併籌碼數字卡片
+    def _md_signed(val: float, fmt: str, unit: str = "") -> str:
+        text = f"{val:{fmt}}{unit}"
+        if val > 0:
+            return f":red[{text}]"
+        if val < 0:
+            return f":green[{text}]"
+        return text
+
+    def _html_signed(val: float, unit: str = "") -> str:
+        text = f"{val:+.2f}{unit}"
+        if val > 0:
+            return f'<b style="color:#f87171;">{text}</b>'
+        if val < 0:
+            return f'<b style="color:#4ade80;">{text}</b>'
+        return f'<b style="color:#cbd5e1;">{text}</b>'
+
+    # 頂部 5 張最新一日合併籌碼數字卡片（正值紅／負值綠）
+    f5 = float(last_5["total_foreign"].sum())
+    t5 = float(last_5["total_trust"].sum())
+    d5 = float(last_5["total_dealer"].sum())
+    oi_diff = int(latest_c["futures_oi_diff"])
+
     c_m1, c_m2, c_m3, c_m4, c_m5 = st.columns(5)
     c_m1.metric(
         f"外資合計 ({latest_c['date']})",
-        f"{latest_c['total_foreign']:+.2f} 億",
-        f"近5日 {last_5['total_foreign'].sum():+.1f} 億",
-        delta_color="off",
+        _md_signed(float(latest_c["total_foreign"]), "+.2f", " 億"),
+        f"{f5:+.1f} 億",
+        delta_color="inverse",
+        delta_description="近5日",
     )
     c_m2.metric(
         "投信合計 (億)",
-        f"{latest_c['total_trust']:+.2f} 億",
-        f"近5日 {last_5['total_trust'].sum():+.1f} 億",
-        delta_color="off",
+        _md_signed(float(latest_c["total_trust"]), "+.2f", " 億"),
+        f"{t5:+.1f} 億",
+        delta_color="inverse",
+        delta_description="近5日",
     )
     c_m3.metric(
         "自營商合計 (億)",
-        f"{latest_c['total_dealer']:+.2f} 億",
-        f"近5日 {last_5['total_dealer'].sum():+.1f} 億",
-        delta_color="off",
+        _md_signed(float(latest_c["total_dealer"]), "+.2f", " 億"),
+        f"{d5:+.1f} 億",
+        delta_color="inverse",
+        delta_description="近5日",
     )
     c_m4.metric(
         "合併融資增減 (億)",
-        f"{latest_c['total_margin_diff']:+.2f} 億",
+        _md_signed(float(latest_c["total_margin_diff"]), "+.2f", " 億"),
         f"總餘額 {latest_c['total_margin_bal']:,.1f} 億",
         delta_color="off",
+        delta_arrow="off",
     )
     c_m5.metric(
         "外資台指期未平倉",
-        f"{int(latest_c['foreign_futures_oi']):+,} 口",
-        f"日增減 {int(latest_c['futures_oi_diff']):+,} 口",
-        delta_color="off",
+        _md_signed(int(latest_c["foreign_futures_oi"]), "+,", " 口"),
+        f"{oi_diff:+,} 口",
+        delta_color="inverse",
+        delta_description="日增減",
     )
 
-    # 累計買賣超數字摘要條（近 5 日 ＆ 近 20 日）
+    # 累計買賣超數字摘要條（近 5 日 ＆ 近 20 日，正值紅／負值綠）
     st.markdown(
         f'<div class="summary-strip">'
         f'<b>📌 上市櫃合併累計買賣超：</b>'
-        f'<b>近 5 日</b>｜三大法人 <b>{last_5["total_inst"].sum():+.2f} 億</b>'
-        f'（外資 {last_5["total_foreign"].sum():+.2f}、投信 {last_5["total_trust"].sum():+.2f}、自營 {last_5["total_dealer"].sum():+.2f}）｜'
-        f'融資 {last_5["total_margin_diff"].sum():+.2f} 億<br>'
-        f'<b>近 20 日</b>｜三大法人 <b>{last_20["total_inst"].sum():+.2f} 億</b>'
-        f'（外資 {last_20["total_foreign"].sum():+.2f}、投信 {last_20["total_trust"].sum():+.2f}、自營 {last_20["total_dealer"].sum():+.2f}）｜'
-        f'融資 {last_20["total_margin_diff"].sum():+.2f} 億'
+        f'<b>近 5 日</b>｜三大法人 {_html_signed(float(last_5["total_inst"].sum()), " 億")}'
+        f'（外資 {_html_signed(f5)}、投信 {_html_signed(t5)}、自營 {_html_signed(d5)}）｜'
+        f'融資 {_html_signed(float(last_5["total_margin_diff"].sum()), " 億")}<br>'
+        f'<b>近 20 日</b>｜三大法人 {_html_signed(float(last_20["total_inst"].sum()), " 億")}'
+        f'（外資 {_html_signed(float(last_20["total_foreign"].sum()))}、'
+        f'投信 {_html_signed(float(last_20["total_trust"].sum()))}、'
+        f'自營 {_html_signed(float(last_20["total_dealer"].sum()))}）｜'
+        f'融資 {_html_signed(float(last_20["total_margin_diff"].sum()), " 億")}'
         f"</div>",
         unsafe_allow_html=True,
     )
