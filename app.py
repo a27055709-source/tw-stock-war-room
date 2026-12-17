@@ -863,14 +863,14 @@ else:
     above_20 = bool(pd.notna(fx_last["MA20"]) and fx_last["Close"] > fx_last["MA20"])
     above_60 = bool(pd.notna(fx_last["MA60"]) and fx_last["Close"] > fx_last["MA60"])
     if above_20 and above_60:
-        fx_trend = "🔴 台幣偏貶（站上20/60MA）"
-        fx_hint = "外資偏匯出壓力"
+        fx_trend = "🔴 台幣偏貶"
+        fx_hint = "站上 20/60MA｜外資偏匯出"
     elif (not above_20) and (not above_60):
-        fx_trend = "🟢 台幣偏升（跌破20/60MA）"
-        fx_hint = "有利資金匯入動能"
+        fx_trend = "🟢 台幣偏升"
+        fx_hint = "跌破 20/60MA｜利資金匯入"
     else:
-        fx_trend = "🟡 區間震盪整理"
-        fx_hint = "短中線均線分歧"
+        fx_trend = "🟡 區間震盪"
+        fx_hint = "20/60MA 分歧整理"
 
     fx_m1, fx_m2, fx_m3, fx_m4 = st.columns(4)
     fx_m1.metric(
